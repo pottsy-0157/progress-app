@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Dashboard</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+    />
+  </head>
+  <body>
+    <div class="container">
+      <div class="header">
+        <a href="index.html" class="logo">PROGRESS<span>TRACKER</span></a>
+        <div style="display: flex; gap: 1rem">
+          <a href="workouts.html" class="btn btn-sm btn-secondary">Workouts</a>
+          <a href="history.html" class="btn btn-sm btn-secondary">History</a>
+        </div>
+      </div>
+
+      <h2 style="margin-bottom: 1rem">Admin Dashboard</h2>
+
+      <div class="card">
+        <h3>Add Workout</h3>
+        <form id="workoutForm">
+          <label>Day</label>
+          <select id="daySelect">
+            <option value="MONDAY">Monday</option>
+            <option value="TUESDAY">Tuesday</option>
+            <option value="WEDNESDAY">Wednesday</option>
+            <option value="THURSDAY">Thursday</option>
+            <option value="FRIDAY">Friday</option>
+            <option value="SATURDAY">Saturday</option>
+            <option value="SUNDAY">Sunday</option>
+          </select>
+
+          <label>Workout Name</label>
+          <input
+            type="text"
+            id="workoutName"
+            placeholder="e.g. Leg Day"
+            required
+          />
+
+          <label>Time</label>
+          <input type="text" id="workoutTime" placeholder="e.g. 45 min" />
+
+          <label>Encouragement</label>
+          <input
+            type="text"
+            id="workoutEncouragement"
+            placeholder="e.g. You got this!"
+          />
+
+          <label>Details (Exercises)</label>
+          <textarea
+            id="workoutDetails"
+            placeholder="Enter workout details..."
+            rows="6"
+          ></textarea>
+
+          <button type="submit" class="btn btn-primary btn-block">
+            Save Workout
+          </button>
+        </form>
+      </div>
+
+      <div class="card" style="margin-top: 2rem">
+        <h3>Existing Workouts</h3>
+        <div id="adminWorkoutsList" class="workout-list"></div>
+        <button
+          id="resetDefaults"
+          class="btn btn-danger btn-sm"
+          style="margin-top: 1rem"
+        >
+          Reset to Defaults
+        </button>
+      </div>
+    </div>
+
+    <script src="toast.js"></script>
+    <script src="confirm-dialog.js"></script>
+    <script>
+      const formEl = document.getElementById("workoutForm");
+      const listEl = document.getElementById("adminWorkoutsList");
+      const resetBtn = document.getElementById("resetDefaults");
+      let editingIndex = null;
+
+      function renderList() {
+        listEl.innerHTML = "";
+        const workouts = JSON.parse(localStorage.getItem("workouts") || "[]");
+
+        // Sort by day
+        const daysOrder = [
+          "MONDAY",
+          "TUESDAY",
+          "WEDNESDAY",
+          "THURSDAY",
+          "FRIDAY",
+          "SATURDAY",
+          "SUNDAY",
+        ];
+        workouts.sort(
+          (a, b) => daysOrder.indexOf(a.day) - daysOrder.indexOf(b.day)
+        );
+
+        workouts.forEach((w, idx) => {
+          const div = document.createElement("div");
+          div.className = "workout-card-item";
+          div.style.cursor = "default";
+          div.innerHTML = `
+            <div>
+                <strong>${w.day}</strong>: ${w.name}
+                <br><small>${w.time || ""} • ${w.encouragement || ""}</small>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+                <button class="btn btn-sm btn-secondary" onclick="editWorkout(${idx})">Edit</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteWorkout(${idx})">Delete</button>
+            </div>
+          `;
+          listEl.appendChild(div);
+        });
+
+        if (workouts.length === 0) {
+          listEl.innerHTML =
+            '<p style="text-align:center; opacity: 0.7;">No workouts yet.</p>';
+        }
+      }
+
+      window.editWorkout = (idx) => {
+        const workouts = JSON.parse(localStorage.getItem("workouts") || "[]");
+        const w = workouts[idx];
+
+        // Store the index we're editing
+        editingIndex = idx;
+
+        // Populate form
+        document.getElementById("daySelect").value = w.day;
+        document.getElementById("workoutName").value = w.name;
+        document.getElementById("workoutTime").value = w.time || "";
+        document.getElementById("workoutEncouragement").value =
+          w.encouragement || "";
+        document.getElementById("workoutDetails").value = w.details || "";
+
+        // Scroll to form
+        document
+          .getElementById("workoutForm")
+          .scrollIntoView({ behavior: "smooth" });
+      };
+
+      window.deleteWorkout = async (idx) => {
+        const confirmed = await ConfirmDialog.show(
+          "Delete this workout?",
+          "Delete Workout",
+          "Delete"
+        );
+        if (confirmed) {
+          const workouts = JSON.parse(localStorage.getItem("workouts") || "[]");
+          workouts.splice(idx, 1);
+          localStorage.setItem("workouts", JSON.stringify(workouts));
+          renderList();
+          Toast.success("Workout deleted");
+        }
+      };
+
+      formEl.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const workouts = JSON.parse(localStorage.getItem("workouts") || "[]");
+        const newWorkout = {
+          day: document.getElementById("daySelect").value,
+          name: document.getElementById("workoutName").value.trim(),
+          time: document.getElementById("workoutTime").value.trim(),
+          encouragement: document
+            .getElementById("workoutEncouragement")
+            .value.trim(),
+          details: document.getElementById("workoutDetails").value.trim(),
+          weekNumber: getWeekNumber(),
+        };
+
+        if (!newWorkout.name) {
+          Toast.error("Please enter a workout name!");
+          return;
+        }
+
+        if (editingIndex !== null) {
+          // Update existing workout
+          workouts[editingIndex] = newWorkout;
+          editingIndex = null;
+          Toast.success("Workout updated successfully");
+        } else {
+          // Add new workout
+          workouts.push(newWorkout);
+          Toast.success("Workout added successfully");
+        }
+
+        localStorage.setItem("workouts", JSON.stringify(workouts));
+        formEl.reset();
+        renderList();
+      });
+
+      resetBtn.addEventListener("click", async () => {
+        const confirmed = await ConfirmDialog.show(
+          "Reset all workouts to defaults? This cannot be undone.",
+          "Reset Defaults",
+          "Reset"
+        );
+        if (confirmed) {
+          localStorage.removeItem("workouts");
+          renderList();
+          Toast.success("Workouts reset to defaults");
+        }
+      });
+
+      function getWeekNumber(date = new Date()) {
+        const d = new Date(
+          Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+        );
+        const dayNum = d.getUTCDay() || 7;
+        d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+        return Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+      }
+
+      renderList();
+    </script>
+  </body>
+</html>
